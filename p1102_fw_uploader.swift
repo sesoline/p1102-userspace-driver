@@ -173,7 +173,8 @@ func deviceAddedCallback(refCon: UnsafeMutableRawPointer?, iterator: io_iterator
 func startLogMonitor() {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: "/usr/bin/tail")
-    process.arguments = ["-f", "-n", "0", "/var/log/cups/error_log"]
+    // -F follows the log by name: it waits if the file is missing or rotated instead of exiting.
+    process.arguments = ["-F", "-n", "0", "/var/log/cups/error_log"]
     
     let pipe = Pipe()
     process.standardOutput = pipe
@@ -184,7 +185,8 @@ func startLogMonitor() {
         let fileHandle = pipe.fileHandleForReading
         fileHandle.readabilityHandler = { handle in
             let data = handle.availableData
-            if data.isEmpty { return }
+            // Empty data means EOF (tail exited). Stop the handler, otherwise it fires in a busy loop at 100 % CPU.
+            if data.isEmpty { handle.readabilityHandler = nil; return }
             if let output = String(data: data, encoding: .utf8) {
                 for line in output.components(separatedBy: .newlines) {
                     let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
